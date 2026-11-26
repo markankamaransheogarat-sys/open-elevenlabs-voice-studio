@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-notebooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate notebook JSON and Python cell syntax
+        run: |
+          python3 - <<'PY'
+          import ast, glob, json
+
+          paths = sorted(glob.glob("*.ipynb"))
+          assert paths, "no notebooks found"
+          for p in paths:
+              nb = json.load(open(p, encoding="utf-8"))
+              assert "cells" in nb and len(nb["cells"]) > 0, f"{p}: missing cells"
+              for idx, cell in enumerate(nb["cells"]):
+                  if cell.get("cell_type") != "code":
+                      continue
+                  lines = [
+                      l for l in cell.get("source", [])
+                      if not l.lstrip().startswith(("!", "%"))
+                  ]
+                  ast.parse("".join(lines), filename=f"{p}#cell{idx}")
+              print(f"OK {p} ({len(nb['cells'])} cells)")
+          PY
